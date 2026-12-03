@@ -1681,6 +1681,7 @@ dialog.modal-dialog::backdrop {
 #summaryTable .sum-number:hover {outline:2px solid var(--accent);}
 #summaryTable .sum-zero {color:var(--faint); opacity:.65;}
 #summaryTable tbody tr {cursor:default;}
+#summaryTable tbody tr.summary-group td {position:static; text-align:left; background:var(--accent-soft); color:var(--accent); font-weight:700; font-size:13px; letter-spacing:.04em; border-top:2px solid var(--border-strong); border-bottom:1px solid var(--border-strong); border-left:4px solid var(--accent); height:36px; padding:7px 12px; max-width:none;}
 .summary-color {display:inline-flex; align-items:center; gap:6px;}
 
 #summaryPanel {padding:14px; gap:10px;}
@@ -1692,7 +1693,10 @@ dialog.modal-dialog::backdrop {
 #summaryTable tr > :first-child {min-width:125px; max-width:210px; font-size:11px;}
 #summaryTable .sum-number {min-height:23px; padding:2px 4px; font-size:12px;}
 #summaryTable .summary-color {display:flex; flex-direction:column; gap:3px; white-space:normal; align-items:center;}
-#summaryTable .table-color-dot {width:10px;height:10px;}
+#summaryTable .table-color-dot {width:22px;height:22px;border:1px solid #89909a;box-shadow:inset 0 1px 3px #ffffff55;}
+#summaryTable thead th {height:56px;vertical-align:middle;}
+#summaryTable .summary-color {gap:5px;min-width:48px;}
+#summaryTable .sum-zero {font-weight:400;color:var(--faint);opacity:.55;}
 #summaryTable tfoot tr > :first-child {background:var(--raised);z-index:4;}
 #summaryError:empty {display:none;}
 #summaryError {color:var(--warning);}
@@ -1933,7 +1937,7 @@ const SHEET_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tq
 /* Sắp xếp chuẩn 26 Dòng xe theo đúng hệ thống phân khúc VinFast dễ tra cứu */
 const CATALOG_GROUPS = [
   {
-    group: 'Dòng xe điện VF (VF2 – VF9)',
+    group: 'Gia đình',
     models: [
       'VF2',
       'VF3 ECO',
@@ -1950,11 +1954,17 @@ const CATALOG_GROUPS = [
       'VF8 PLUS TIÊU CHUẨN 1 - 2 CẦU',
       'VF8 ALL NEW',
       'VF9 ECO',
-      'VF9 PLUS'
+      'VF9 PLUS',
+      'LẠC HỒNG',
+      'LẠC HỒNG (chống đạn)'
     ]
   },
   {
-    group: 'Dòng Green & Thương mại (EC Van)',
+    group: 'Bán Tải',
+    models: ['VF WILD COMFORT']
+  },
+  {
+    group: 'Dịch Vụ - VGreen',
     models: [
       'MINIO GREEN',
       'HERIO GREEN',
@@ -1964,17 +1974,12 @@ const CATALOG_GROUPS = [
       'EC VAN NÂNG CAO',
       'EC VAN NÂNG CAO (Cửa trượt)'
     ]
-  },
-  {
-    group: 'Dòng Đặc biệt & Cao cấp',
-    models: [
-      'LẠC HỒNG',
-      'LẠC HỒNG (chống đạn)',
-      'VF WILD COMFORT'
-    ]
   }
 ];
 
+function inventoryGroup(model) {
+  return CATALOG_GROUPS.find(g => g.models.includes(model))?.group || 'Chưa phân nhóm';
+}
 const OFFICIAL_26_MODELS = CATALOG_GROUPS.flatMap((g) => g.models);
 
 const NUMERIC_COLUMN_SLOTS = [5, 10];
@@ -2479,7 +2484,7 @@ function updateCommandStage() {
 
       const left = el('div', undefined, 'color-swatch-left');
       const orb = el('span', undefined, 'paint-orb');
-      orb.style.background = COLOR_HEX_MAP[norm(cObj.color)] || '#94a3b8';
+      orb.style.background = paintColor(cObj.color);
 
       const info = el('div', undefined, 'color-info');
       info.append(el('span', cObj.color, 'color-card-name'));
@@ -2765,7 +2770,7 @@ function drawTable() {
       } else if (i === state.exteriorColumn && val) {
         const cWrap = el('span', undefined, 'cell-color-wrap');
         const dot = el('span', undefined, 'table-color-dot');
-        dot.style.background = COLOR_HEX_MAP[norm(val)] || '#94a3b8';
+        dot.style.background = paintColor(val);
         const txt = el('span');
         appendHighlightedText(txt, val, rawQ);
         cWrap.append(dot, txt);
@@ -2992,7 +2997,7 @@ function resetAllFilters() {
 
 function exportCsv() {
   if (currentView === 'summary') {
-    const lines = [...$('summaryTable').rows].map(row => [...row.cells].map(cell => '"' + cell.textContent.trim().replace(/"/g,'""') + '"').join(','));
+    const lines = [...$('summaryTable').rows].map(row => [...row.cells].map(cell => '"' + (cell.dataset.quantity ?? cell.textContent.trim()).replace(/"/g,'""') + '"').join(','));
     const url = URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8;'}));
     const a=document.createElement('a'); a.href=url; a.download='tong-hop-ton-kho.csv'; a.click(); URL.revokeObjectURL(url); return;
   }
@@ -3027,6 +3032,19 @@ function setInventoryView(view) {
   });
   if (summary) renderSummary();
 }
+function paintColor(name) {
+  const key = norm(name).replace(/\s+/g,' ').trim();
+  if (Object.prototype.hasOwnProperty.call(COLOR_HEX_MAP,key)) return COLOR_HEX_MAP[key];
+  const aliases = [['mint','#8dcbb0'],['sky','#68b7e5'],['navy','#203b66'],['white','#f5f6f8'],['black','#1a1a1d'],['silver','#c5cbd3'],['grey','#5b6573'],['gray','#5b6573'],['ruby','#a81b24'],['red','#a81b24'],['blue','#026aa7'],['green','#2ca879'],['pink','#e06292'],['yellow','#d99b00'],['orange','#e05e00'],['purple','#8152a3'],['brown','#795548'],['beige','#d9c6a5'],['tim','#8152a3'],['nau','#795548'],['kem','#e8d9b5'],['xanh dam','#203b66'],['xanh duong nhat','#68b7e5']];
+  const rules = [...Object.entries(COLOR_HEX_MAP),...aliases].sort((a,b)=>b[0].length-a[0].length);
+  return rules.find(([k])=>(' '+key.replace(/[^a-z0-9 ]/g,' ')+' ').includes(' '+k+' '))?.[1] || '#a0a0a0';
+}
+function summaryQuantity(n, cls='') {
+  const td=el('td',n===0?'-':String(n),[cls,n===0?'sum-zero':''].filter(Boolean).join(' '));
+  td.dataset.quantity=String(n);
+  if(n===0) td.setAttribute('aria-label','0 xe');
+  return td;
+}
 function renderSummary() {
   const mode = $('summaryStatus').value;
   const {catalogList} = computeCatalogStats();
@@ -3044,20 +3062,28 @@ function renderSummary() {
   const head = table.createTHead().insertRow();
   const heading = (label) => {const th=el('th',label); th.scope='col'; head.append(th); return th;};
   heading('Dòng xe / Phiên bản');
-  colors.forEach(color => {const th=heading(''); const wrap=el('span',undefined,'summary-color'); const dot=el('span',undefined,'table-color-dot'); dot.style.background=COLOR_HEX_MAP[norm(color)] || '#a0a0a0'; wrap.append(dot,document.createTextNode(color)); th.append(wrap);});
+  colors.forEach(color => {const th=heading(''); const wrap=el('span',undefined,'summary-color'); const dot=el('span',undefined,'table-color-dot'); dot.style.background=paintColor(color); dot.setAttribute('aria-hidden','true'); wrap.append(dot,el('span',color)); th.append(wrap);});
   heading('Tổng cộng');
   const body=table.createTBody(), totals=colors.map(()=>0); let grand=0;
-  models.forEach(m => {
+  const groups = [...CATALOG_GROUPS.map(g=>g.group), ...new Set(models.map(m=>inventoryGroup(m.model)).filter(g=>!CATALOG_GROUPS.some(x=>x.group===g)))];
+  groups.forEach(group => {
+    const members = models.filter(m=>inventoryGroup(m.model)===group);
+    const groupRow=body.insertRow(); groupRow.className='summary-group';
+    const groupLabel=el('td',group.toLocaleUpperCase('vi-VN'));
+    groupLabel.colSpan=colors.length+2;
+    groupRow.append(groupLabel);
+    members.forEach(m => {
     const tr=body.insertRow(); tr.append(el('td',m.model,'cell-primary')); let total=0;
     colors.forEach((color,i) => {
       const n=counts.get(m.model)?.get(color)||0; total+=n; totals[i]+=n;
       const td=tr.insertCell();
       if(n){const b=el('button',String(n),'sum-number'); b.type='button'; b.title=`Xem ${m.model} · ${color}: ${n} xe`; b.onclick=()=>openSummaryDetail(m.model,color,mode); td.append(b);}
-      else {td.textContent='0'; td.className='sum-zero';}
+      else {td.textContent='-'; td.className='sum-zero'; td.dataset.quantity='0'; td.setAttribute('aria-label','0 xe');}
     });
-    grand+=total; tr.append(el('td',String(total),'sum-total'));
+    grand+=total; tr.append(summaryQuantity(total,'sum-total'));
+    });
   });
-  const foot=table.createTFoot().insertRow(); foot.append(el('td','TỔNG CỘNG')); totals.forEach(n=>foot.append(el('td',String(n)))); foot.append(el('td',String(grand),'sum-total'));
+  const foot=table.createTFoot().insertRow(); foot.append(el('td','TỔNG CỘNG')); totals.forEach(n=>foot.append(summaryQuantity(n))); foot.append(summaryQuantity(grand,'sum-total'));
   $('summaryCaption').textContent=`${models.length} dòng xe / phiên bản · ${colors.length} màu · ${grand} xe theo trạng thái đang xem`;
   $('summaryError').textContent= !$('errorBox').classList.contains('hidden') ? $('errorText').textContent : state.snapshot ? 'Dữ liệu lưu sẵn, chưa xác nhận tồn hiện tại.' : '';
   $('summaryCapture').disabled = !state.loaded;
@@ -3075,7 +3101,7 @@ function captureSummary() {
   const font = 'Arial, sans-serif';
   ctx.font = 'bold 13px '+font;
   const widths = headers.map((h,i)=>i===0?Math.max(180,...rows.map(r=>ctx.measureText(r[0]).width+24)):Math.max(54,ctx.measureText(h).width+20));
-  const pad=18, top=102, rh=30, w=Math.max(520,widths.reduce((a,b)=>a+b,0)+2*pad), h=top+rows.length*rh+38;
+  const pad=18, top=102, rh=30, headerH=58, w=Math.max(520,widths.reduce((a,b)=>a+b,0)+2*pad), h=top+headerH+(rows.length-1)*rh+38;
   const scale=Math.min(2,12000/w,12000/h,Math.sqrt(24000000/(w*h)));
   canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale);ctx.scale(scale,scale);
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
@@ -3086,14 +3112,25 @@ function captureSummary() {
   ctx.font='12px '+font;ctx.fillStyle=state.snapshot||$('summaryError').textContent?'#9a3412':'#475569';
   ctx.fillText((state.snapshot?'Dữ liệu lưu sẵn – chưa đồng bộ':state.lastSync?'Dữ liệu cập nhật: '+state.lastSync.toLocaleString('vi-VN'):'Chưa xác nhận đồng bộ')+($('summaryError').textContent&&!state.snapshot?' · Có cảnh báo đồng bộ':''),pad,85);
   rows.forEach((r,j)=>{
-    let x=pad;const y=top+j*rh;const edge=j===0||j===rows.length-1;
+    let x=pad;const y=top+(j===0?0:headerH+(j-1)*rh);const cellH=j===0?headerH:rh;const edge=j===0||j===rows.length-1; const grouped=table.rows[j].classList.contains('summary-group');
+    if(grouped){
+      const fullWidth=widths.reduce((a,b)=>a+b,0);
+      ctx.fillStyle='#eaf3ff';ctx.fillRect(x,y,fullWidth,cellH);
+      ctx.fillStyle='#0066cc';ctx.fillRect(x,y,4,cellH);
+      ctx.strokeStyle='#c8d8ea';ctx.strokeRect(x,y,fullWidth,cellH);
+      ctx.fillStyle='#0059b3';ctx.font='bold 13px '+font;ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(r[0],x+12,y+cellH/2,fullWidth-24);
+      return;
+    }
     r.forEach((v,i)=>{
       const total=i===n-1, positive=!edge&&i>0&&Number(v)>0;
-      ctx.fillStyle=total?'#eaf3ff':edge?'#eef1f5':positive?'#e8f5eb':j%2?'#ffffff':'#f8fafc';ctx.fillRect(x,y,widths[i],rh);
-      ctx.strokeStyle='#dbe1e8';ctx.lineWidth=.6;ctx.strokeRect(x,y,widths[i],rh);
-      ctx.fillStyle=total?'#0059b3':positive?'#166534':v==='0'?'#64748b':'#172033';
-      ctx.font=(edge||positive||total||i===0?'bold ':'')+'13px '+font;
-      ctx.textBaseline='middle';ctx.textAlign=i===0?'left':'center';ctx.fillText(v,i===0?x+9:x+widths[i]/2,y+rh/2,widths[i]-12);
+      ctx.fillStyle=grouped?'#e2e8f0':total?'#eaf3ff':edge?'#eef1f5':positive?'#e8f5eb':j%2?'#ffffff':'#f8fafc';ctx.fillRect(x,y,widths[i],cellH);
+      ctx.strokeStyle='#dbe1e8';ctx.lineWidth=.6;ctx.strokeRect(x,y,widths[i],cellH);
+      ctx.fillStyle=total?'#0059b3':positive?'#166534':v==='-'?'#94a3b8':'#172033';
+      ctx.font=(grouped||edge||positive||total||i===0?'bold ':'')+'13px '+font;
+      ctx.textBaseline='middle';ctx.textAlign=i===0?'left':'center';if(j===0 && i>0 && i<n-1){
+        ctx.save();ctx.beginPath();ctx.arc(x+widths[i]/2,y+18,10,0,Math.PI*2);ctx.fillStyle=paintColor(v);ctx.fill();ctx.strokeStyle='#89909a';ctx.lineWidth=1;ctx.stroke();ctx.restore();
+        ctx.fillText(v,x+widths[i]/2,y+42,widths[i]-12);
+      } else ctx.fillText(v,i===0?x+9:x+widths[i]/2,y+cellH/2,widths[i]-12);
       x+=widths[i];
     });
   });
