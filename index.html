@@ -2044,7 +2044,7 @@ const state = {
   vehicleQuickQuery: '',
   vehicleColumn: 3,   // D
   versionColumn: 4,   // E
-  exteriorColumn: 6,  // G
+  exteriorColumn: 5,  // F
   interiorColumn: 7,  // H
   vinColumn: 11,      // L
   customerColumn: 12, // M
@@ -2265,6 +2265,71 @@ function getRowAge(row) {
   return parseNum(row[state.ageColumn]);
 }
 
+const EXTERIOR_COLOR_RULES = [
+  ['infinity blanc roof sky', 'Xanh dương'],
+  ['solar ruby', 'Đỏ Ruby'],
+  ['crimson', 'Đỏ Ruby'],
+  ['ruby', 'Đỏ Ruby'],
+  ['brahminy white', 'Trắng'],
+  ['infinity blanc', 'Trắng'],
+  ['de sat silver', 'Bạc'],
+  ['desat silver', 'Bạc'],
+  ['jet black', 'Đen'],
+  ['zenith grey', 'Xám'],
+  ['zenith gray', 'Xám'],
+  ['light grey', 'Xám nhạt'],
+  ['light gray', 'Xám nhạt'],
+  ['dark grey', 'Xám đậm'],
+  ['dark gray', 'Xám đậm'],
+  ['urban mint', 'Xanh lá nhạt'],
+  ['rose pink', 'Hồng'],
+  ['summer yellow', 'Vàng'],
+  ['sunset orange', 'Cam'],
+  ['deep ocean', 'Xanh đậm'],
+  ['sky blue', 'Xanh dương'],
+  ['emerald', 'Xanh lục bảo'],
+  ['green', 'Xanh lá'],
+  ['mint', 'Xanh lá nhạt'],
+  ['sky', 'Xanh dương'],
+  ['navy', 'Xanh đậm'],
+  ['blue', 'Xanh dương'],
+  ['white', 'Trắng'],
+  ['blanc', 'Trắng'],
+  ['black', 'Đen'],
+  ['silver', 'Bạc'],
+  ['grey', 'Xám'],
+  ['gray', 'Xám'],
+  ['red', 'Đỏ'],
+  ['pink', 'Hồng'],
+  ['yellow', 'Vàng'],
+  ['gold', 'Vàng'],
+  ['orange', 'Cam'],
+  ['purple', 'Tím'],
+  ['violet', 'Tím'],
+  ['brown', 'Nâu'],
+  ['bronze', 'Nâu'],
+  ['beige', 'Kem'],
+  ['cream', 'Kem'],
+  ['sand', 'Cát']
+];
+
+function translateExteriorColor(raw) {
+  const text = str(raw).trim();
+  if (!text) return '';
+  const cleaned = norm(text).replace(/[_-]+/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const padded = ` ${cleaned} `;
+  for (const [pattern, vi] of EXTERIOR_COLOR_RULES) {
+    if (padded.includes(` ${pattern} `)) return vi;
+  }
+  return text.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+[A-Z]{2,}[0-9]{2,}\b/g, '').trim() || text;
+}
+
+function getExteriorColor(row) {
+  if (!Array.isArray(row)) return '';
+  const raw = state.exteriorColumn >= 0 ? str(row[state.exteriorColumn]).trim() : '';
+  return translateExteriorColor(raw);
+}
+
 function findColumn(headers, keys, fallback = -1) {
   for (let i = 0; i < headers.length; i++) {
     const h = norm(headers[i]);
@@ -2306,7 +2371,7 @@ function computeCatalogStats() {
       });
     }
     const entry = catalogMap.get(model);
-    const color = state.exteriorColumn >= 0 ? str(r[state.exteriorColumn]).trim() || 'Khác' : 'Khác';
+    const color = getExteriorColor(r) || 'Khác';
     const cat = state.statusColumn >= 0 ? category(r[state.statusColumn]) : 'OTHER';
     const cust = hasCustomer(r);
     const age = getRowAge(r);
@@ -2668,7 +2733,7 @@ function matchesSmartQuery(row, canonicalModel, rawQuery) {
   const q = norm(rawQuery);
   if (!q) return true;
   const tokens = q.split(/\s+/).filter(Boolean);
-  const rowText = norm(canonicalModel) + ' | ' + row.map((c) => norm(c)).join(' | ');
+  const rowText = norm(canonicalModel) + ' | ' + norm(getExteriorColor(row)) + ' | ' + row.map((c) => norm(c)).join(' | ');
   return tokens.every((tk) => rowText.includes(tk));
 }
 
@@ -2692,7 +2757,7 @@ function applyFilters() {
     if (state.status === 'AGING' && (cust || Number.isNaN(age) || age < 25)) return;
 
     if (state.selectedColors.length && state.exteriorColumn >= 0) {
-      const ext = str(r[state.exteriorColumn]).trim() || 'Khác';
+      const ext = getExteriorColor(r) || 'Khác';
       if (!state.selectedColors.includes(ext)) return;
     }
     if (!matchesSmartQuery(r, canonical, rawQ)) return;
@@ -2704,8 +2769,8 @@ function applyFilters() {
     const col = state.sortCol;
     const mul = state.sortDir === 'asc' ? 1 : -1;
     paired.sort((a, b) => {
-      const va = col === state.vehicleColumn ? a.canonical : str(a.row[col]).trim();
-      const vb = col === state.vehicleColumn ? b.canonical : str(b.row[col]).trim();
+      const va = col === state.vehicleColumn ? a.canonical : col === state.exteriorColumn ? getExteriorColor(a.row) : str(a.row[col]).trim();
+      const vb = col === state.vehicleColumn ? b.canonical : col === state.exteriorColumn ? getExteriorColor(b.row) : str(b.row[col]).trim();
       const na = parseNum(va);
       const nb = parseNum(vb);
       if (!Number.isNaN(na) && !Number.isNaN(nb)) return (na - nb) * mul;
@@ -2765,7 +2830,7 @@ function drawTable() {
 
     r.forEach((v, i) => {
       if (state.visible[i] === false) return;
-      const val = i === state.vehicleColumn ? canonical : str(v).trim();
+      const val = i === state.vehicleColumn ? canonical : i === state.exteriorColumn ? getExteriorColor(r) : str(v).trim();
       const isNum = isNumericCol(i) || (val !== '' && numRe.test(val));
       const td = el('td', undefined, isNum ? 'n' : '');
       td.dataset.label = state.headers[i] || `Cột ${i + 1}`;
@@ -2871,7 +2936,7 @@ function showDetail(r, canonical) {
   body.replaceChildren();
   const model = canonical || str(r[state.vehicleColumn]).trim() || 'Xe';
   $('modalTitle').textContent = model;
-  $('modalSub').textContent = `VIN: ${str(r[state.vinColumn]).trim() || '–'} · Màu: ${str(r[state.exteriorColumn]).trim() || '–'} · Tình trạng xe: ${str(r[state.statusColumn]).trim() || '–'}`;
+  $('modalSub').textContent = `VIN: ${str(r[state.vinColumn]).trim() || '–'} · Màu: ${getExteriorColor(r) || '–'} · Tình trạng xe: ${str(r[state.statusColumn]).trim() || '–'}`;
 
   const dCanonical = el('div', undefined, 'detailitem');
   dCanonical.append(el('div', 'Dòng xe chuẩn', 'label'), el('div', model, 'value'));
@@ -2994,7 +3059,7 @@ function exportCsv() {
   const esc = (v) => `"${str(v).replace(/^[\s]*[=+@-]/, m=>"'"+m).replace(/"/g, '""')}"`;
   const lines = [cols.map((c) => esc(c.h)).join(',')];
   state.filtered.forEach(({ row: r, canonical }) =>
-    lines.push(cols.map((c) => esc(c.i === state.vehicleColumn ? canonical : r[c.i])).join(','))
+    lines.push(cols.map((c) => esc(c.i === state.vehicleColumn ? canonical : c.i === state.exteriorColumn ? getExteriorColor(r) : r[c.i])).join(','))
   );
   const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
@@ -3038,7 +3103,7 @@ function renderSummary() {
   state.rows.forEach((r,i) => {
     const cust = hasCustomer(r), cat = category(r[state.statusColumn]);
     if (mode === 'UNASSIGNED' && cust || mode === 'INSTOCK' && (cust || cat !== 'INSTOCK') || mode === 'PO_UNASSIGNED' && (cust || cat !== 'PO') || mode === 'HAS_CUSTOMER' && !cust) return;
-    const model = state.rowModels[i], color = str(r[state.exteriorColumn]).trim() || 'Khác';
+    const model = state.rowModels[i], color = getExteriorColor(r) || 'Khác';
     if (!counts.has(model)) counts.set(model,new Map());
     const map = counts.get(model); map.set(color,(map.get(color)||0)+1);
   });
@@ -3209,7 +3274,7 @@ $('copyVehicleSummaryBtn').addEventListener('click', async () => {
   const r = active.row;
   const summary = [
     `Dòng xe: ${active.canonical}`,
-    `Màu: ${str(r[state.exteriorColumn]).trim()} / Nội thất: ${str(r[state.interiorColumn]).trim()}`,
+    `Màu: ${getExteriorColor(r)} / Nội thất: ${str(r[state.interiorColumn]).trim()}`,
     `VIN: ${str(r[state.vinColumn]).trim()}`,
     `Tình trạng xe: ${str(r[state.statusColumn]).trim()} (${str(r[state.ageColumn]).trim()} ngày tồn)`
   ].join(' | ');
